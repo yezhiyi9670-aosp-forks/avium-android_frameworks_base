@@ -996,9 +996,6 @@ public class ComputerEngine implements Computer {
 
     public final ApplicationInfo getApplicationInfo(String packageName,
             @PackageManager.ApplicationInfoFlagsBits long flags, int userId) {
-        if (GmsManagerService.shouldHide(userId, packageName)) {
-            return null;
-        }
         return getApplicationInfoInternal(packageName, flags, Binder.getCallingUid(), userId);
     }
 
@@ -1662,9 +1659,6 @@ public class ComputerEngine implements Computer {
 
     public final PackageInfo getPackageInfo(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
-        if (GmsManagerService.shouldHide(userId, packageName)) {
-            return null;
-        }
         return getPackageInfoInternal(packageName, PackageManager.VERSION_CODE_HIGHEST,
                 flags, Binder.getCallingUid(), userId);
     }
@@ -1788,10 +1782,7 @@ public class ComputerEngine implements Computer {
         enforceCrossUserPermission(callingUid, userId, false /* requireFullPermission */,
                 false /* checkShell */, "get installed packages");
 
-        final ParceledListSlice<PackageInfo> gmsFiltered =
-                GmsManagerService.recreatePackageList(userId,
-                        getInstalledPackagesBody(flags, userId, callingUid));
-        return AppListAccessHook.filterInstalledPackages(gmsFiltered, callingUid, userId);
+        return getInstalledPackagesBody(flags, userId, callingUid);
     }
 
     protected ParceledListSlice<PackageInfo> getInstalledPackagesBody(long flags, int userId,
@@ -4792,9 +4783,7 @@ public class ComputerEngine implements Computer {
             }
         }
 
-        final List<ApplicationInfo> gmsFiltered =
-                GmsManagerService.recreateApplicationList(userId, list);
-        return AppListAccessHook.filterInstalledApplications(gmsFiltered, callingUid, userId);
+        return list;
     }
 
     @Nullable
