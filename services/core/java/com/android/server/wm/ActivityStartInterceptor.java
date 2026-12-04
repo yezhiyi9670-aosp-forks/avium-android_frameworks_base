@@ -119,6 +119,16 @@ class ActivityStartInterceptor {
      * result before the approved target can answer.
      */
     boolean mClearCallerResult;
+    /*
+     * Avium: the caller's activity-result binding to restore on the approved pass. The approval UI
+     * performs the deferred launch itself and sends with requestCode -1, so that launch cannot
+     * carry the binding the original start had; ActivityStarter#executeRequest re-adopts the
+     * values captured here.
+     */
+    boolean mRestoreResultBinding;
+    IBinder mRestoredResultTo;
+    String mRestoredResultWho;
+    int mRestoredRequestCode = -1;
     /** Avium: the launch being intercepted was relayed by the system resolver / chooser. */
     private boolean mSourceIsResolver;
     /**
@@ -269,6 +279,7 @@ class ActivityStartInterceptor {
         mPresumableLaunchDisplayArea = presumableLaunchDisplayArea;
         mComponentSpecified = componentSpecified;
         mClearCallerResult = false;
+        mRestoreResultBinding = false;
 
         if (interceptQuietProfileIfNeeded()) {
             // If work profile is turned off, skip the work challenge since the profile can only
@@ -394,6 +405,12 @@ class ActivityStartInterceptor {
                 || approval.expires < android.os.SystemClock.elapsedRealtime()
                 || !approval.intent.filterEquals(mIntent)) return false;
         sLaunchApprovals.remove(token);
+        // The approval UI is the one that sends the deferred launch, and it sends with requestCode
+        // -1, so hand the caller's binding back to ActivityStarter for the launch it produces.
+        mRestoreResultBinding = true;
+        mRestoredResultTo = approval.resultTo;
+        mRestoredResultWho = approval.resultWho;
+        mRestoredRequestCode = approval.requestCode;
         return true;
     }
 
@@ -652,7 +669,6 @@ class ActivityStartInterceptor {
             final int choice = result.getInt("choice", -1);
             final int action = result.getInt("action", 0);
             IIntentSender approvedSender = null;
-            LaunchApproval approved = null;
             // Remembered before the loop below removes the rejected candidates: a denial still has
             // to resolve the caller's pending result, since the dialog no longer owns it.
             LaunchApproval denied = null;
@@ -677,7 +693,6 @@ class ActivityStartInterceptor {
                         // consumed by the replay below, so refresh its validity window.
                         approval.expires = android.os.SystemClock.elapsedRealtime() + 60_000;
                         approvedSender = senders.get(i);
-                        approved = approval;
                         if (action == 2) {
                             try {
                                 String saved = android.provider.Settings.Secure.getStringForUser(
@@ -707,32 +722,19 @@ class ActivityStartInterceptor {
                     }
                 }
             }
-            // Avium: replay the launch here, inside system_server and with the original result
-            // binding, instead of handing an IntentSender to the approval UI. The UI starts its
-            // sender with requestCode -1, so the activity result could never reach the caller,
-            // and its FLAG_ACTIVITY_FORWARD_RESULT was dropped because the PendingIntent is
-            // immutable. Replying without a "sender" leaves the existing UI to just finish().
-            if (approvedSender != null && approved != null) {
-                final ActivityOptions sendOptions = ActivityOptions.makeBasic();
-                // The sender here is system_server acting on the user's explicit approval, and by
-                // the time the user decides the app that launched the picker may no longer have a
-                // visible window (DocumentsUI's TrampolineActivity finishes as soon as it hands
-                // off). MODE_BACKGROUND_ACTIVITY_START_ALLOWED is not enough for that case: the
-                // only exemption left is the persistent-system-process real caller, which requires
-                // ALLOW_ALWAYS (or an allowlist token) in BackgroundActivityStartController, and
-                // the launch would otherwise be aborted with START_ABORTED (BAL_BLOCK).
-                sendOptions.setPendingIntentBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
-                mService.startActivityIntentSender(null /*caller*/, approvedSender,
-                        null /*allowlistToken*/, null /*fillInIntent*/, null /*resolvedType*/,
-                        approved.resultTo, approved.resultWho, approved.requestCode,
-                        0 /*flagsMask*/, 0 /*flagsValues*/, sendOptions.toBundle());
-            }
+            // Avium: hand the prepared one-shot launch back to the approval UI, which is the
+            // component designed to send it (and treats a missing sender as an expired request).
+            // The gate cannot express the caller's activity-result binding through that send, so
+            // consumeLaunchApproval() re-adopts it when the launch comes back and
+            // ActivityStarter#executeRequest applies it.
             final android.os.RemoteCallback response = result.getParcelable(
                     "response", android.os.RemoteCallback.class);
             if (response != null) {
                 Bundle reply = new Bundle();
                 reply.putBoolean("persisted", persisted);
+                if (approvedSender != null) {
+                    reply.putParcelable("sender", new IntentSender(approvedSender));
+                }
                 response.sendResult(reply);
             }
         }, mService.mH);

@@ -1389,6 +1389,16 @@ class ActivityStarter {
             intentGrants = null;
         }
 
+        // Avium: the app launch approval UI performs the deferred launch itself and sends with
+        // requestCode -1, so that launch cannot carry the caller's activity-result binding.
+        // Restore the binding the gate captured when it replaced the original start.
+        if (mInterceptor.mRestoreResultBinding) {
+            resultRecord = mInterceptor.mRestoredResultTo != null
+                    ? ActivityRecord.isInAnyTask(mInterceptor.mRestoredResultTo) : null;
+            resultWho = resultRecord != null ? mInterceptor.mRestoredResultWho : null;
+            requestCode = resultRecord != null ? mInterceptor.mRestoredRequestCode : -1;
+        }
+
         if (abort) {
             if (resultRecord != null) {
                 resultRecord.sendResult(INVALID_UID, resultWho, requestCode, RESULT_CANCELED,

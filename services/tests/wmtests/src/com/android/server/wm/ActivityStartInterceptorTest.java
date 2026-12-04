@@ -220,6 +220,41 @@ public class ActivityStartInterceptorTest {
         }
     }
 
+    @Test
+    public void appLaunchApproval_restoresCallerResultBinding() {
+        final int source = 10123;
+        final int target = 110456;
+        final Intent intent = new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://example.com/restore"))
+                .setComponent(new android.content.ComponentName("target", "target.Main"));
+        final android.os.IBinder token = new android.os.Binder();
+        final android.os.IBinder resultTo = new android.os.Binder();
+        final ActivityStartInterceptor.LaunchApproval approval =
+                new ActivityStartInterceptor.LaunchApproval(source, target, intent, resultTo,
+                        "who", 42);
+        approval.allowed = true;
+        final android.os.Bundle capability = new android.os.Bundle();
+        capability.putBinder("token", token);
+        ActivityStartInterceptor.sLaunchApprovals.put(token, approval);
+        mInterceptor.mCallingUid = source;
+        mInterceptor.mAInfo = new ActivityInfo();
+        mInterceptor.mAInfo.applicationInfo = new ApplicationInfo();
+        mInterceptor.mAInfo.applicationInfo.uid = target;
+        try {
+            mInterceptor.mIntent = new Intent(intent).putExtra(
+                    ActivityStartInterceptor.APPROVAL_TOKEN, capability);
+            assertTrue(mInterceptor.consumeLaunchApproval());
+            // The approval UI sends the deferred launch with requestCode -1, so the caller's
+            // binding is restored here and applied by ActivityStarter.
+            assertTrue(mInterceptor.mRestoreResultBinding);
+            assertSame(resultTo, mInterceptor.mRestoredResultTo);
+            assertEquals("who", mInterceptor.mRestoredResultWho);
+            assertEquals(42, mInterceptor.mRestoredRequestCode);
+        } finally {
+            ActivityStartInterceptor.sLaunchApprovals.remove(token);
+        }
+    }
+
     @Rule public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     @Before
