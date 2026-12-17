@@ -377,7 +377,7 @@ public class InternetDialogDelegateLegacy implements
         mMobileNetworkLayout.setOnClickListener(null);
         mMobileNetworkLayout.setOnLongClickListener(null);
         mMobileDataToggle.setOnClickListener(null);
-        mFivegToggle.setOnCheckedChangeListener(null);
+        mFivegToggle.setOnClickListener(null);
         mMobileDataToggle.setOnClickListener(null);
         mConnectedWifListLayout.setOnClickListener(null);
         if (mSecondaryMobileNetworkLayout != null) {
@@ -431,6 +431,7 @@ public class InternetDialogDelegateLegacy implements
 
         updateEthernet(internetContent);
         setMobileDataLayout(internetContent);
+        updateFivegToggle();
 
         if (!mCanConfigWifi) {
             return;
@@ -563,6 +564,21 @@ public class InternetDialogDelegateLegacy implements
             return;
         }
         setMobileDataLayout(mDialog, internetContent);
+    }
+
+    @MainThread
+    private void updateFivegToggle() {
+        if (mFivegLayout == null) {
+            return;
+        }
+        mFivegLayout.setVisibility(mShouldShowFivegToggle ? View.VISIBLE : View.GONE);
+        if (!mShouldShowFivegToggle) {
+            return;
+        }
+        boolean enabled = mInternetDetailsContentController.isFivegEnabled();
+        if (mFivegToggle.isChecked() != enabled) {
+            mFivegToggle.setChecked(enabled);
+        }
     }
 
     private void setMobileDataLayout(SystemUIDialog dialog, InternetContent internetContent) {
