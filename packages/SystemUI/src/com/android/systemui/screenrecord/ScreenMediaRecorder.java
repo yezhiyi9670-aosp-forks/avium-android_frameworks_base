@@ -31,6 +31,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.hardware.display.VirtualDisplayConfig;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
@@ -239,13 +240,17 @@ public class ScreenMediaRecorder extends MediaProjection.Callback {
         mMediaRecorder.prepare();
         // Create surface
         mInputSurface = mMediaRecorder.getSurface();
+        // Pace the virtual display at the recording frame rate. Otherwise SurfaceFlinger keeps
+        // compositing it at the physical display rate even when the encoder runs slower, which
+        // steals GPU bandwidth from the display (notably while the launcher is blurring).
+        VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder(
+                "Recording Display", width, height, metrics.densityDpi)
+                .setFlags(DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR)
+                .setSurface(mInputSurface)
+                .setDisplayIdToMirror(mDisplayId)
+                .setRequestedRefreshRate(refreshRate);
         mVirtualDisplay = mMediaProjection.createVirtualDisplay(
-                "Recording Display",
-                width,
-                height,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                mInputSurface,
+                config,
                 new VirtualDisplay.Callback() {
                     @Override
                     public void onStopped() {
